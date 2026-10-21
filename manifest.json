@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "beni.file-search",
+  "name": "File Search",
+  "version": "1.0.0",
+  "author": "Beni",
+  "description": "Find and open files using GNOME LocalSearch",
+  "kinds": ["overlay"],
+  "entryPoints": { "overlay": "FileSearch.qml" }
+}
