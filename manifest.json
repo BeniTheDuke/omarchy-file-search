@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "beni.file-search",
   "name": "File Search",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Beni",
   "description": "Find and open files using GNOME LocalSearch",
   "kinds": ["overlay"],

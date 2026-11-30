@@ -13,6 +13,7 @@ Item {
   property bool opened: false
   property bool contents: false
   property bool busy: false
+  property bool scanning: false
   property bool more: false
   property bool pending: false
   property bool launching: false
@@ -31,6 +32,7 @@ Item {
     results.clear()
     status = ""
     busy = false
+    scanning = false
     more = false
     selectedIndex = 0
     Qt.callLater(function() { searchField.forceActiveFocus() })
@@ -53,6 +55,7 @@ Item {
     pending = false
     debounce.stop()
     searchProc.running = false
+    scanning = false
     results.clear()
     selectedIndex = 0
     pointerGate.reset()
@@ -68,7 +71,7 @@ Item {
     if (!opened || !pending || debounce.running || searchProc.running) return
     pending = false
     searchProc.requestGeneration = generation
-    searchProc.command = ["/usr/bin/python", "-B", helper, "search", searchField.text,
+    searchProc.command = ["/usr/bin/python", "-B", helper, "lookup", searchField.text,
                           contents ? "contents" : "names"]
     searchProc.running = true
   }
@@ -100,32 +103,33 @@ Item {
 
   ListModel { id: results }
   PointerMoveGate { id: pointerGate; referenceItem: card }
-  Timer { id: debounce; interval: 150; onTriggered: root.runSearch() }
+  Timer { id: debounce; interval: 150; onTriggered: { stop(); root.runSearch() } }
   Timer { id: clearNotice; interval: 1800; onTriggered: root.status = "" }
   Timer { id: launchDelay; interval: 100; onTriggered: actionProc.running = true }
 
   Process {
     id: searchProc
     property int requestGeneration: -1
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
+    stdout: SplitParser {
+      onRead: function(data) {
         if (!root.opened || searchProc.requestGeneration !== root.generation) return
-        root.busy = false
         try {
-          var reply = JSON.parse(text)
-          root.status = reply.error || ""
-          root.more = reply.more || false
-          results.clear()
+          var reply = JSON.parse(data)
           var rows = reply.results || []
           for (var i = 0; i < rows.length; i++) results.append(rows[i])
+          root.busy = false
+          root.scanning = reply.scanning === true
+          root.more = root.more || reply.more === true
+          if (reply.error && !results.count) root.status = reply.error
+          if (results.count) root.status = ""
         } catch (e) { root.status = "Search failed. Please try again." }
       }
     }
     onExited: function(code) {
-      if (root.opened && requestGeneration === root.generation && code !== 0) {
+      if (root.opened && requestGeneration === root.generation) {
         root.busy = false
-        root.status = "LocalSearch could not be queried. Please try again."
+        root.scanning = false
+        if (code !== 0) root.status = "Search failed. Please try again."
       }
       if (root.pending) Qt.callLater(root.runSearch)
     }
@@ -327,8 +331,8 @@ Item {
             anchors.centerIn: parent
             width: parent.width - Style.space(40)
             visible: !results.count
-            text: root.busy ? "Searching…" : root.status ? root.status : searchField.text.trim()
-                  ? "No matches" : "Type a name to search your indexed files."
+            text: root.busy || root.scanning ? "Searching…" : root.status ? root.status : searchField.text.trim()
+                  ? "No matches" : "Type a file or folder name."
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
@@ -345,9 +349,10 @@ Item {
           spacing: Style.space(6)
           Text {
             width: parent.width
-            text: root.status || (root.busy ? "Searching GNOME LocalSearch…" : root.more
+            text: root.status || (root.busy ? "Searching GNOME LocalSearch…" : root.scanning
+                  ? "Searching filenames on disk…" : root.more
                   ? "Showing the first " + results.count + " results · Refine your search"
-                  : results.count ? results.count + " results · GNOME LocalSearch" : "GNOME LocalSearch")
+                  : results.count ? results.count + " results" : "GNOME LocalSearch")
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: root.foreground

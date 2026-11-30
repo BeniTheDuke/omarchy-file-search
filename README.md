@@ -23,22 +23,17 @@ Page Up/Down to move through results, or click an item to open it.
 Each opening starts in names-only mode. You can also click the mode label to
 include document contents. Shift-click reveals an item just like Shift+Enter.
 
-Searches respect LocalSearch's indexed locations and exclusions. Content
-matching depends on the text LocalSearch has extracted; files without indexed
-text cannot produce content matches. No separate index is created.
+Files without indexed text cannot produce content matches. No separate index is created.
 
-Results are limited to 100. Exact names rank before prefixes and other name
-matches, followed by content-only results. Refine broad searches to find more
-specific matches.
+Results are limited to 100. Indexed results appear first. Exact names rank before prefixes and other name
+matches, followed by content-only results. Refine broad searches to find more specific matches.
 
 
 ## Requirements
 
 A current, standard Omarchy installation.  
-File Search uses GNOME LocalSearch, which is installed with Omarchy's 
-file manager. Search results depend on which folders LocalSearch has indexed. 
-If expected files are missing, check with
-`localsearch status`.
+File Search uses GNOME LocalSearch, which is installed with Omarchy's
+file manager. Indexed files load faster and appear first. Check with `localsearch status`.
 
 ## Installation
 

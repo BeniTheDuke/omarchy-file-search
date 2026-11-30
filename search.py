@@ -1,10 +1,12 @@
 """LocalSearch bridge. One request per process; stdout is a single JSON reply."""
+import heapq
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from urllib.parse import unquote, urlsplit
@@ -119,6 +121,58 @@ def search(text, mode):
             connection.close()
 
 
+def scan_names(text, excluded=(), root=None, limit=LIMIT):
+    """Return the best visible name matches from a direct walk of the home directory."""
+    whole = text.strip().casefold()
+    terms = whole.split()
+    if not terms:
+        return {"results": [], "more": False}
+    known = set(excluded)
+
+    def candidates():
+        directories = [os.path.abspath(root or Path.home())]
+        while directories:
+            directory = directories.pop()
+            try:
+                with os.scandir(directory) as entries:
+                    for entry in entries:
+                        if entry.name.startswith("."):
+                            continue
+                        try:
+                            if entry.is_dir(follow_symlinks=False):
+                                directories.append(entry.path)
+                            name = entry.name.casefold()
+                            if entry.path in known or not all(term in name for term in terms):
+                                continue
+                            folder = entry.is_dir()
+                            if not folder and not entry.is_file():
+                                continue
+                        except OSError:
+                            continue
+                        rank = 0 if name == whole else 1 if name.startswith(whole) else 2
+                        yield (rank, len(name), name, entry.path, folder)
+            except OSError:
+                continue
+
+    best = heapq.nsmallest(limit + 1, candidates())
+    rows = [{"path": path, "name": os.path.basename(path), "parentPath": os.path.dirname(path),
+             "isFolder": folder, "contentMatch": False} for _, _, _, path, folder in best[:limit]]
+    return {"results": rows, "more": len(best) > limit}
+
+
+def lookup(text, mode):
+    try:
+        indexed = search(text, mode)
+    except Exception as error:
+        indexed = {"results": [], "error": str(error)}
+    known = {row["path"] for row in indexed["results"]}
+    remaining = LIMIT - len(known)
+    scan = bool(text.strip()) and remaining > 0
+    yield {**indexed, "scanning": scan}
+    if scan:
+        yield scan_names(text, known, limit=remaining)
+
+
 def windows():
     result = subprocess.run(["hyprctl", "clients", "-j"], check=True,
                             capture_output=True, text=True, timeout=2)
@@ -159,6 +213,22 @@ def focus_revealed_folder(bus, path, previous):
     raise RuntimeError("Folder opened, but its window could not be focused. Please try again.")
 
 
+def run_launcher(command, timeout=10):
+    # GUI applications can inherit gio's output descriptors and keep them
+    # open long after gio exits. Pipes would make communicate() wait for the
+    # application and report a false timeout. A regular file preserves launch
+    # diagnostics without tying completion to the application's lifetime.
+    with tempfile.TemporaryFile() as errors:
+        try:
+            subprocess.run(command, check=True, timeout=timeout,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=errors)
+        except subprocess.CalledProcessError as error:
+            errors.seek(0)
+            error.stderr = errors.read(4096)
+            raise
+
+
 def act(action, path):
     if not os.path.isabs(path) or not os.path.exists(path):
         raise ValueError("This item no longer exists. Search again to refresh the results.")
@@ -182,12 +252,16 @@ def act(action, path):
             return {"ok": True}
     elif action != "open":
         raise ValueError("Unknown action")
-    subprocess.run(["gio", "open", uri], check=True, timeout=10, capture_output=True)
+    run_launcher(["gio", "open", uri])
     return {"ok": True}
 
 
 def main():
     try:
+        if sys.argv[1] == "lookup":
+            for batch in lookup(sys.argv[2], sys.argv[3]):
+                print(json.dumps(batch), flush=True)
+            return
         if sys.argv[1] == "search":
             reply = search(sys.argv[2], sys.argv[3])
         else:
