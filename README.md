@@ -1,7 +1,7 @@
 # File Search
 
-Find files and folders from a native Omarchy overlay, using GNOME LocalSearch's
-existing index. The interface follows your Omarchy theme.
+Find files and folders in your home directory from a native Omarchy overlay.
+The interface follows your Omarchy theme.
 
 <p align="center">
   <img height="500" alt="image" src="https://github.com/user-attachments/assets/38f591e8-02fd-4e81-b8d5-398b746e4b81" />
@@ -23,17 +23,22 @@ Page Up/Down to move through results, or click an item to open it.
 Each opening starts in names-only mode. You can also click the mode label to
 include document contents. Shift-click reveals an item just like Shift+Enter.
 
-Files without indexed text cannot produce content matches. No separate index is created.
+On first open, File Search reads visible file and folder names under your home
+directory into RAM. Closing the overlay keeps the list available. Reopening
+searches the cached list while refreshing it for new, renamed and removed
+files. Restarting the shell clears the cache.
 
-Results are limited to 100. Indexed results appear first. Exact names rank before prefixes and other name
-matches, followed by content-only results. Refine broad searches to find more specific matches.
+Ctrl+T adds a literal, case-insensitive search through text files using
+ripgrep. Both searches include visible Git-ignored files and skip hidden
+entries and symlinks. PDF and Office documents can be found by name.
+Changing the query or closing the overlay cancels the content search.
 
+Up to 100 results are shown. Exact names come first, followed by prefix and
+other name matches, then files matching only by content.
 
 ## Requirements
 
-A current, standard Omarchy installation.  
-File Search uses GNOME LocalSearch, which is installed with Omarchy's
-file manager. Indexed files load faster and appear first. Check with `localsearch status`.
+A standard Omarchy installation with ripgrep (`rg`) available.
 
 ## Installation
 

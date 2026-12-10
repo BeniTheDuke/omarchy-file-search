@@ -15,7 +15,7 @@ Item {
   property bool busy: false
   property bool scanning: false
   property bool more: false
-  property bool pending: false
+  property bool workerReady: false
   property bool launching: false
   property int generation: 0
   property int selectedIndex: 0
@@ -27,6 +27,8 @@ Item {
 
   function open(payloadJson) {
     opened = true
+    if (workerReady) send({op: "refresh"})
+    else searchProc.running = true
     contents = false
     searchField.text = ""
     results.clear()
@@ -42,9 +44,8 @@ Item {
     launching = false
     launchDelay.stop()
     generation++
-    pending = false
     debounce.stop()
-    searchProc.running = false
+    if (workerReady) send({op: "cancel"})
   }
   function dismiss() {
     if (shell) shell.hide("beni.file-search")
@@ -52,9 +53,8 @@ Item {
   }
   function scheduleSearch() {
     generation++
-    pending = false
     debounce.stop()
-    searchProc.running = false
+    if (workerReady) send({op: "cancel"})
     scanning = false
     results.clear()
     selectedIndex = 0
@@ -63,17 +63,17 @@ Item {
     more = false
     busy = opened && searchField.text.trim().length > 0
     if (busy) {
-      pending = true
       debounce.restart()
     }
   }
+  function send(message) {
+    searchProc.write(JSON.stringify(message) + "\n")
+  }
   function runSearch() {
-    if (!opened || !pending || debounce.running || searchProc.running) return
-    pending = false
-    searchProc.requestGeneration = generation
-    searchProc.command = ["/usr/bin/python", "-B", helper, "lookup", searchField.text,
-                          contents ? "contents" : "names"]
-    searchProc.running = true
+    if (!opened || !searchField.text.trim()) return
+    if (workerReady)
+      send({op: "query", id: generation, text: searchField.text, contents: contents})
+    else searchProc.running = true
   }
   function moveSelection(delta) {
     if (!results.count) return
@@ -109,29 +109,40 @@ Item {
 
   Process {
     id: searchProc
-    property int requestGeneration: -1
-    stdout: SplitParser {
-      onRead: function(data) {
-        if (!root.opened || searchProc.requestGeneration !== root.generation) return
-        try {
-          var reply = JSON.parse(data)
-          var rows = reply.results || []
-          for (var i = 0; i < rows.length; i++) results.append(rows[i])
-          root.busy = false
-          root.scanning = reply.scanning === true
-          root.more = root.more || reply.more === true
-          if (reply.error && !results.count) root.status = reply.error
-          if (results.count) root.status = ""
-        } catch (e) { root.status = "Search failed. Please try again." }
+    command: ["/usr/bin/python", "-B", Qt.resolvedUrl("finder.py").toString().replace(/^file:\/\//, "")]
+    stdinEnabled: true
+    onStarted: {
+      root.workerReady = true
+      if (root.opened) {
+        root.send({op: "refresh"})
+        if (!debounce.running) root.runSearch()
       }
     }
-    onExited: function(code) {
-      if (root.opened && requestGeneration === root.generation) {
+    stdout: SplitParser {
+      onRead: function(data) {
+        if (!root.opened) return
+        var reply = JSON.parse(data)
+        if (reply.id !== root.generation) return
+        var selected = results.count ? results.get(root.selectedIndex).path : ""
+        if (!reply.append) {
+          results.clear()
+          root.selectedIndex = 0
+        }
+        for (var i = 0; i < reply.results.length; i++) {
+          results.append(reply.results[i])
+          if (reply.results[i].path === selected) root.selectedIndex = results.count - 1
+        }
         root.busy = false
-        root.scanning = false
-        if (code !== 0) root.status = "Search failed. Please try again."
+        root.more = reply.more === true
+        root.scanning = reply.scanning === true
+        if (reply.error) root.status = reply.error
       }
-      if (root.pending) Qt.callLater(root.runSearch)
+    }
+    onExited: {
+      root.workerReady = false
+      root.busy = false
+      root.scanning = false
+      if (root.opened) root.status = "Search stopped. Type to try again."
     }
   }
 
@@ -349,10 +360,10 @@ Item {
           spacing: Style.space(6)
           Text {
             width: parent.width
-            text: root.status || (root.busy ? "Searching GNOME LocalSearch…" : root.scanning
-                  ? "Searching filenames on disk…" : root.more
+            text: root.status || (root.busy ? "Searching names…" : root.scanning
+                  ? "Searching…" : root.more
                   ? "Showing the first " + results.count + " results · Refine your search"
-                  : results.count ? results.count + " results" : "GNOME LocalSearch")
+                  : results.count ? results.count + " results" : "")
             textFormat: Text.PlainText
             elide: Text.ElideRight
             color: root.foreground

@@ -4,7 +4,8 @@
   "name": "File Search",
   "version": "1.0.1",
   "author": "Beni",
-  "description": "Find and open files using GNOME LocalSearch",
+  "description": "Find and open files in your home directory",
+  "keepLoaded": true,
   "kinds": ["overlay"],
   "entryPoints": { "overlay": "FileSearch.qml" }
 }

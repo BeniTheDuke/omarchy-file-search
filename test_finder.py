@@ -1,0 +1,42 @@
+import asyncio
+from pathlib import Path
+import tempfile
+import unittest
+
+from finder import Finder
+
+
+class FinderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_reopen_uses_snapshot_then_publishes_rename(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            old = root / "Annual report.txt"
+            old.touch()
+            replies = []
+            finder = Finder(directory, replies.append)
+            await finder.command({"op": "refresh"})
+            await finder.refresh_task
+            await finder.command({"op": "cancel"})
+            old.rename(root / "Annual report final.txt")
+            await finder.command({"op": "refresh"})
+            await finder.command(dict(op="query", text="report ANNUAL", id=2, contents=False))
+            self.assertEqual(replies[-1]["results"][0]["name"], old.name)
+            await finder.refresh_task
+            self.assertEqual([r["name"] for r in replies[-1]["results"]], ["Annual report final.txt"])
+
+    async def test_contents_match_literal_in_ignored_files_and_keep_names_first(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("Plan[1].txt", "Notes.md", ".private", "test.PDF"):
+                (root / name).write_text("PLAN[1]")
+            (root / ".gitignore").write_text("Notes.md")
+            (root / "link").symlink_to(root, target_is_directory=True)
+            replies = []
+            finder = Finder(directory, replies.append)
+            await finder.command({"op": "refresh"})
+            await finder.refresh_task
+            await finder.command(dict(op="query", text="plan[1]", id=1, contents=True))
+            await asyncio.wait_for(finder.content_task, 5)
+            rows = [row for batch in replies for row in batch["results"]]
+            self.assertEqual([(r["name"], r["contentMatch"]) for r in rows],
+                             [("Plan[1].txt", False), ("Notes.md", True)])

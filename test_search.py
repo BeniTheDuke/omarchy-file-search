@@ -14,42 +14,6 @@ import search
 
 
 class SearchTests(unittest.TestCase):
-    def test_lookup_emits_index_before_starting_disk_scan(self):
-        indexed = {"results": [{"path": "/example/indexed"}], "more": False}
-        extra = {"results": [{"path": "/example/unindexed"}], "more": False}
-        with patch.object(search, "search", return_value=indexed), \
-             patch.object(search, "scan_names", return_value=extra) as scan:
-            batches = search.lookup("example", "contents")
-            self.assertEqual(next(batches), {**indexed, "scanning": True})
-            scan.assert_not_called()
-            self.assertEqual(list(batches), [extra])
-            scan.assert_called_once_with("example", {"/example/indexed"}, limit=search.LIMIT - 1)
-
-    def test_disk_scan_finds_unindexed_names_inside_git_projects(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            project = root / 'Bewerbungen'
-            project.mkdir()
-            (project / '.git').mkdir()
-            document = project / 'Bewerbungen.ods'
-            document.touch()
-            (root / '.private').mkdir()
-            (root / '.private' / 'Bewerbungen-secret.txt').touch()
-            reply = search.scan_names('bewerbungen', root=root)
-            paths = {row['path'] for row in reply['results']}
-            self.assertEqual(paths, {str(project), str(document)})
-            self.assertFalse(reply['more'])
-
-    def test_disk_scan_excludes_indexed_matches_and_supports_multiple_terms(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            indexed = root / 'Annual Report 2026.pdf'
-            unindexed = root / 'Report Annual.txt'
-            indexed.touch()
-            unindexed.touch()
-            reply = search.scan_names('report annual', [str(indexed)], root=root)
-            self.assertEqual([row['path'] for row in reply['results']], [str(unindexed)])
-
     def test_launcher_returns_while_application_keeps_output_open(self):
         launcher = (
             'import subprocess, sys; from pathlib import Path; '
@@ -109,37 +73,6 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(search.reveal_window(new, new, 7, "Notes")["address"], "0xc")
         self.assertIsNone(search.reveal_window(new, old, 9, "Notes"))
 
-    def test_literal_paths_and_fts(self):
-        path = '/tmp/Grüezi "quote" $(touch nope) #?.txt'
-        self.assertEqual(search.local_path(Path(path).as_uri()), path)
-        self.assertIsNone(search.local_path('file://remote/share/file'))
-        self.assertIsNone(search.local_path('https://example.com/file'))
-        self.assertEqual(search.literal_fts('hello OR "world"*'),
-                         '"hello*" AND "OR*" AND "world*"')
-        self.assertEqual(search.literal_fts('"*'), '')
-
-    def test_ranked_names_precede_content_deduplicated_missing_ignored(self):
-        with tempfile.TemporaryDirectory() as directory:
-            first = Path(directory) / 'report.txt'
-            second = Path(directory) / 'other.txt'
-            folder = Path(directory) / 'report folder'
-            first.touch()
-            second.touch()
-            folder.mkdir()
-            missing = Path(directory) / 'missing.txt'
-            with patch.object(search.Tracker.SparqlConnection, 'bus_new'), \
-                 patch.object(search, 'read_query', side_effect=[
-                     [(first.as_uri(), first.name), (folder.as_uri(), folder.name),
-                      (missing.as_uri(), missing.name)],
-                     [(first.as_uri(),), (second.as_uri(),)]
-                 ]):
-                reply = search.search('report', 'contents')
-            self.assertEqual([r['path'] for r in reply['results']],
-                             [str(first), str(folder), str(second)])
-            self.assertTrue(reply['results'][1]['isFolder'])
-            self.assertFalse(reply['results'][0]['contentMatch'])
-            self.assertTrue(reply['results'][2]['contentMatch'])
-
     def test_actions_preserve_special_paths(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'ü "quote" $(false).txt'
@@ -151,12 +84,6 @@ class SearchTests(unittest.TestCase):
                 self.assertEqual(run.call_args.kwargs['input'], str(path).encode())
             with self.assertRaises(ValueError):
                 search.act('open', str(path) + '.missing')
-
-    def test_query_input_is_bound_not_interpolated(self):
-        query = search.name_query(['"; DROP ALL; #'])
-        self.assertNotIn('DROP', query)
-        self.assertIn('~word0', query)
-
 
 if __name__ == '__main__':
     unittest.main()
