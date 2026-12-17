@@ -9,7 +9,7 @@ The interface follows your Omarchy theme.
 
 ## Usage
 
-Type to search file and folder names. Use the arrow keys to select a result,
+Type to search file and folder names. Use Tab (↓) or Shift+Tab (↑) to select a result,
 Page Up/Down to move through results, or click an item to open it.
 
 | Shortcut    | Action                                           |

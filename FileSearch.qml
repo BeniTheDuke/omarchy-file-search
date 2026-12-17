@@ -234,6 +234,10 @@ Item {
               } else if (event.key === Qt.Key_T && (event.modifiers & Qt.ControlModifier)) {
                 root.contents = !root.contents
                 root.scheduleSearch()
+              } else if ((event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab)
+                         && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+                const backwards = event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier)
+                root.moveSelection(backwards ? -1 : 1)
               } else if (event.key === Qt.Key_Up) root.moveSelection(-1)
               else if (event.key === Qt.Key_Down) root.moveSelection(1)
               else if (event.key === Qt.Key_PageUp) root.moveSelection(-7)
