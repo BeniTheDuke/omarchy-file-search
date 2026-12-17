@@ -12,6 +12,7 @@ Item {
   property var manifest: null
   property bool opened: false
   property bool contents: false
+  property bool showHidden: false
   property bool busy: false
   property bool scanning: false
   property bool more: false
@@ -27,6 +28,7 @@ Item {
 
   function open(payloadJson) {
     opened = true
+    showHidden = false
     if (workerReady) send({op: "refresh"})
     else searchProc.running = true
     contents = false
@@ -72,7 +74,7 @@ Item {
   function runSearch() {
     if (!opened || !searchField.text.trim()) return
     if (workerReady)
-      send({op: "query", id: generation, text: searchField.text, contents: contents})
+      send({op: "query", id: generation, text: searchField.text, contents: contents, hidden: showHidden})
     else searchProc.running = true
   }
   function moveSelection(delta) {
@@ -114,7 +116,7 @@ Item {
     onStarted: {
       root.workerReady = true
       if (root.opened) {
-        root.send({op: "refresh"})
+        root.send({op: "refresh", hidden: root.showHidden})
         if (!debounce.running) root.runSearch()
       }
     }
@@ -222,7 +224,13 @@ Item {
             Keys.onPressed: function(event) {
               if (event.key === Qt.Key_Escape) root.dismiss()
               else if (event.key === Qt.Key_C && (event.modifiers & Qt.ControlModifier)) root.activate("copy")
-              else if (event.key === Qt.Key_T && (event.modifiers & Qt.ControlModifier)) {
+              else if (event.key === Qt.Key_H && (event.modifiers & Qt.ControlModifier)) {
+                if (!event.isAutoRepeat) {
+                  root.showHidden = !root.showHidden
+                  root.scheduleSearch()
+                  if (root.workerReady) root.send({op: "refresh", hidden: root.showHidden})
+                }
+              } else if (event.key === Qt.Key_T && (event.modifiers & Qt.ControlModifier)) {
                 root.contents = !root.contents
                 root.scheduleSearch()
               } else if (event.key === Qt.Key_Up) root.moveSelection(-1)
@@ -246,7 +254,7 @@ Item {
             id: modeLabel
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: root.contents ? "Names + contents" : "Names"
+            text: (root.contents ? "Names + contents" : "Names") + (root.showHidden ? " · Hidden on" : "")
             color: root.foreground
             opacity: 0.65
             font.family: root.fontFamily
@@ -373,7 +381,7 @@ Item {
           }
           Text {
             width: parent.width
-            text: "Enter  Open    Shift+Enter  Reveal    Ctrl+C  Copy path    Ctrl+T  Contents"
+            text: "Enter  Open   Shift+Enter  Reveal   Ctrl+C  Copy path   Ctrl+T  Contents   Ctrl+H  Hidden"
             wrapMode: Text.Wrap
             color: root.foreground
             opacity: 0.55

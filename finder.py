@@ -33,6 +33,7 @@ class Finder:
         self.root = root
         self.emit = emit
         self.entries = []
+        self.hidden = False
         self.initialized = False
         self.refresh_task = None
         self.content_task = None
@@ -56,7 +57,7 @@ class Finder:
                             if not self.initialized and time.monotonic() - last_update > 0.25:
                                 self.publish_names()
                                 last_update = time.monotonic()
-                        if entry.name.startswith("."):
+                        if not self.hidden and entry.name.startswith("."):
                             continue
                         try:
                             folder = entry.is_dir(follow_symlinks=False)
@@ -88,6 +89,7 @@ class Finder:
     async def content(self, generation, text, rows):
         known = {r["path"] for r in rows}
         command = ["rg", "--no-config", "--no-ignore", "--fixed-strings", "--ignore-case",
+                   *(["--hidden"] if self.hidden else []),
                    "--files-with-matches", "--null", "--no-messages",
                    "--iglob", "!*.{pdf,doc,docx,xls,xlsx,ppt,pptx,odt,ods,odp}", "--", text, "."]
         proc = None
@@ -132,9 +134,23 @@ class Finder:
 
     async def command(self, message):
         await self.cancel()
-        if message["op"] == "refresh" and self.refresh_task is None:
+        if message["op"] == "cancel":
+            return
+        hidden = message.get("hidden", False)
+        switched = hidden != self.hidden
+        if switched:
+            # A snapshot includes descendants of hidden folders too. Never
+            # publish it for a different visibility mode, even while scanning.
+            if self.refresh_task:
+                self.refresh_task.cancel()
+                await asyncio.gather(self.refresh_task, return_exceptions=True)
+                self.refresh_task = None
+            self.hidden = hidden
+            self.entries = []
+            self.initialized = False
+        if (switched or message["op"] == "refresh") and self.refresh_task is None:
             self.refresh_task = asyncio.create_task(self.refresh())
-        elif message["op"] == "query" and message["text"].strip():
+        if message["op"] == "query" and message["text"].strip():
             self.query = (message["id"], message["text"].strip(), message["contents"])
             self.publish_names()
 

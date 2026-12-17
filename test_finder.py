@@ -7,6 +7,32 @@ from finder import Finder
 
 
 class FinderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_hidden_toggle_applies_to_names_and_contents(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".secret").mkdir()
+            (root / ".secret" / "visible.txt").write_text("needle")
+            (root / ".needle").touch()
+            (root / "needle.txt").touch()
+            replies = []
+            finder = Finder(directory, replies.append)
+            for generation, hidden in enumerate((False, True, False)):
+                replies.clear()
+                await finder.command(dict(op="refresh", hidden=hidden))
+                await finder.command(dict(op="query", id=generation, text="needle",
+                                          contents=True, hidden=hidden))
+                await finder.refresh_task
+                await asyncio.wait_for(finder.content_task, 5)
+                found = {r["name"] for batch in replies for r in batch["results"]}
+                expected = {"needle.txt"}
+                if hidden:
+                    expected.update({".needle", "visible.txt"})
+                self.assertEqual(found, expected)
+                await finder.command(dict(op="query", id=generation, text="secret",
+                                          contents=False, hidden=hidden))
+                self.assertEqual([r["name"] for r in replies[-1]["results"]],
+                                 [".secret"] if hidden else [])
+
     async def test_reopen_uses_snapshot_then_publishes_rename(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

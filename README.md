@@ -18,6 +18,7 @@ Page Up/Down to move through results, or click an item to open it.
 | Shift+Enter | Reveal the item in its containing folder         |
 | Ctrl+C      | Copy the full path and keep the search open      |
 | Ctrl+T      | Toggle names-only / names plus document contents |
+| Ctrl+H      | Include or hide hidden files and folders         |
 | Escape      | Close the search                                 |
 
 Each opening starts in names-only mode. You can also click the mode label to
@@ -29,8 +30,10 @@ searches the cached list while refreshing it for new, renamed and removed
 files. Restarting the shell clears the cache.
 
 Ctrl+T adds a literal, case-insensitive search through text files using
-ripgrep. Both searches include visible Git-ignored files and skip hidden
-entries and symlinks. PDF and Office documents can be found by name.
+ripgrep. Ctrl+H includes dotfiles and files inside hidden folders in both
+search modes. Switching visibility refreshes the list and keeps your query.
+Hidden entries are off each time you open File Search. Both searches include
+Git-ignored files and skip symlinks. PDF and Office documents can be found by name.
 Changing the query or closing the overlay cancels the content search.
 
 Up to 100 results are shown. Exact names come first, followed by prefix and
