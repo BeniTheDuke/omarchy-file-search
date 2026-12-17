@@ -7,6 +7,16 @@ from finder import Finder
 
 
 class FinderTests(unittest.IsolatedAsyncioTestCase):
+    async def test_default_fuzzy_search_preserves_literal_priority_and_letter_order(self):
+        replies = []
+        finder = Finder("/tmp", replies.append)
+        finder.entries = [(name.casefold(), "/tmp/" + name, name == "FileSearch")
+                          for name in ("FileSearch", "Fsr", "FastRun", "Frost", "Fs-r")]
+        await finder.command(dict(op="query", id=1, text="FSr", contents=False))
+        rows = replies[-1]["results"]
+        self.assertEqual([r["name"] for r in rows], ["Fsr", "Fs-r", "FastRun", "FileSearch"])
+        self.assertTrue(rows[-1]["isFolder"])
+
     async def test_hidden_toggle_applies_to_names_and_contents(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

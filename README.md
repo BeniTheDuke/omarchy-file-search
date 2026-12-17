@@ -37,7 +37,8 @@ Git-ignored files and skip symlinks. PDF and Office documents can be found by na
 Changing the query or closing the overlay cancels the content search.
 
 Up to 100 results are shown. Exact names come first, followed by prefix and
-other name matches, then files matching only by content.
+other literal name matches, then fuzzy matches (e.g. `nxcld` for `Nextcloud`)
+and finally files matching only by content.
 
 ## Requirements
 

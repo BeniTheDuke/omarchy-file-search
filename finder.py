@@ -15,15 +15,42 @@ def row(path, folder=False, content=False):
                 isFolder=folder, contentMatch=content)
 
 
+def fuzzy_penalty(name, terms):
+    """Match each term in order within itself, preferring close letters."""
+    penalty = 0
+    for term in terms:
+        start = name.find(term[0])
+        if start < 0:
+            return None
+        end = start
+        for char in term[1:]:
+            end = name.find(char, end + 1)
+            if end < 0:
+                return None
+        penalty += end - start + 1 - len(term)
+        if start and name[start - 1].isalnum():
+            penalty += 2
+    return penalty
+
+
 def names(entries, text):
     whole = text.casefold()
     terms = whole.split()
+    first, last = terms[0][0], terms[0][-1]
+    single = len(terms) == 1
 
     def matches():
         for name, path, folder in entries:
-            if all(term in name for term in terms):
+            # Reject impossible subsequences before scoring every filename.
+            if first not in name or last not in name:
+                continue
+            if whole in name or (not single and all(term in name for term in terms)):
                 rank = 0 if name == whole else 1 if name.startswith(whole) else 2
                 yield rank, len(name), name, path, folder
+            else:
+                penalty = fuzzy_penalty(name, terms)
+                if penalty is not None:
+                    yield 3 + penalty, len(name), name, path, folder
     best = heapq.nsmallest(LIMIT + 1, matches())
     return [row(path, folder) for _, _, _, path, folder in best[:LIMIT]], len(best) > LIMIT
 

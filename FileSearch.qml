@@ -74,7 +74,8 @@ Item {
   function runSearch() {
     if (!opened || !searchField.text.trim()) return
     if (workerReady)
-      send({op: "query", id: generation, text: searchField.text, contents: contents, hidden: showHidden})
+      send({op: "query", id: generation, text: searchField.text, contents: contents,
+            hidden: showHidden})
     else searchProc.running = true
   }
   function moveSelection(delta) {
@@ -254,7 +255,8 @@ Item {
             id: modeLabel
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            text: (root.contents ? "Names + contents" : "Names") + (root.showHidden ? " · Hidden on" : "")
+            text: (root.contents ? "Names + contents" : "Names")
+                  + (root.showHidden ? " · Hidden on" : "")
             color: root.foreground
             opacity: 0.65
             font.family: root.fontFamily
@@ -381,7 +383,7 @@ Item {
           }
           Text {
             width: parent.width
-            text: "Enter  Open   Shift+Enter  Reveal   Ctrl+C  Copy path   Ctrl+T  Contents   Ctrl+H  Hidden"
+            text: "Enter Open   Shift+Enter Reveal   Ctrl+C Copy path   Ctrl+T Contents   Ctrl+H Hidden"
             wrapMode: Text.Wrap
             color: root.foreground
             opacity: 0.55
